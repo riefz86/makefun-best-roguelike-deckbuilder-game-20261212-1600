@@ -38,11 +38,80 @@ const caps: DossierCaps = {
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
 };
-try {
-  writeFileSync(
-    join(out, 'dossier.json'),
-    buildDossier(out, caps),
+// Ashfall Spire entrypoint guard, authored for this entry: fail loudly before handing in if the
+// copied output is obviously incomplete, and prove dossier.json parses after it is written.
+const ashfallTitle = 'Ashfall Spire';
+const ashfallRunShape = { floors: 15, cards: 28, relics: 8, boss: 'Cinder King' } as const;
+
+function ashfallPreflightProblems(): string[] {
+  const problems: string[] = [];
+  const maxShots = caps.screenshots?.max ?? 4;
+  const maxShotBytes = caps.screenshots?.max_bytes ?? 262144;
+  const indexPath = join(out, 'game', 'index.html');
+  if (!existsSync(indexPath)) {
+    problems.push('game/index.html missing from output');
+  } else {
+    const indexBytes = lstatSync(indexPath).size;
+    if (indexBytes === 0) problems.push('game/index.html is empty');
+    if (indexBytes > INDEX_HTML_MAX_BYTES) {
+      problems.push(`game/index.html is ${indexBytes} bytes (max ${INDEX_HTML_MAX_BYTES})`);
+    }
+  }
+  const shotsPath = join(out, 'screenshots');
+  const shots = existsSync(shotsPath)
+    ? readdirSync(shotsPath).filter((name) => !name.startsWith('.')).sort()
+    : [];
+  if (shots.length === 0) problems.push('screenshots/ holds no cover image');
+  if (shots.length > maxShots) problems.push(`screenshots/ has ${shots.length} files (max ${maxShots})`);
+  for (const name of shots) {
+    const shotBytes = lstatSync(join(shotsPath, name)).size;
+    if (shotBytes === 0) problems.push(`screenshots/${name} is empty`);
+    if (shotBytes > maxShotBytes) {
+      problems.push(`screenshots/${name} is ${shotBytes} bytes (max ${maxShotBytes})`);
+    }
+  }
+  return problems;
+}
+
+function ashfallLogDossierSummary(): void {
+  const dossierPath = join(out, 'dossier.json');
+  const dossierBytes = lstatSync(dossierPath).size;
+  if (dossierBytes === 0) throw new Error('dossier.json was written empty');
+  const buffer = Buffer.alloc(dossierBytes);
+  const fd = openSync(dossierPath, 'r');
+  try {
+    readSync(fd, buffer, 0, dossierBytes, 0);
+  } finally {
+    closeSync(fd);
+  }
+  const parsed: unknown = JSON.parse(buffer.toString('utf8'));
+  if (parsed === null || typeof parsed !== 'object') {
+    throw new Error('dossier.json is not a JSON object');
+  }
+  const shotCount = readdirSync(join(out, 'screenshots'))
+    .filter((name) => !name.startsWith('.')).length;
+  console.log(
+    `${ashfallTitle}: dossier.json OK (${dossierBytes} bytes), ${shotCount} screenshot(s), `
+    + `${ashfallRunShape.floors} floors, ${ashfallRunShape.cards} cards, `
+    + `${ashfallRunShape.relics} relics, boss ${ashfallRunShape.boss}`,
   );
+}
+
+const ashfallProblems = ashfallPreflightProblems();
+for (const problem of ashfallProblems) {
+  console.error(`${ashfallTitle} preflight: ${problem}`);
+}
+
+try {
+  if (ashfallProblems.length > 0) {
+    process.exitCode = 1;
+  } else {
+    writeFileSync(
+      join(out, 'dossier.json'),
+      buildDossier(out, caps),
+    );
+    ashfallLogDossierSummary();
+  }
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
