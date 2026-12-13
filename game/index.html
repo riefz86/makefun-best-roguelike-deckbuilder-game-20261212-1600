@@ -1,0 +1,804 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ashfall Spire — a roguelike deckbuilder</title>
+<style>
+  :root{
+    --bg:#14100e; --bg2:#1e1712; --panel:#2a2019; --panel2:#362a20; --ink:#f3e7d3; --dim:#c9b294;
+    --gold:#e8b34b; --ember:#ff7a3c; --blood:#e5484d; --teal:#4fd1c5; --violet:#b388ff; --green:#7bc96f;
+    --card:#f6ead2; --cardink:#2b2118; --line:#57432f;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:radial-gradient(1200px 700px at 50% -10%,#3a2417 0%,var(--bg) 55%) fixed,var(--bg);
+    color:var(--ink);font-family:Georgia,'Iowan Old Style','Times New Roman',serif;}
+  #app{max-width:1180px;margin:0 auto;padding:14px 16px 40px}
+  button{font-family:inherit;cursor:pointer}
+  .topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 4px 12px;border-bottom:1px solid var(--line)}
+  .logo{font-size:26px;letter-spacing:3px;font-weight:700;color:var(--gold);text-shadow:0 2px 14px rgba(255,122,60,.45)}
+  .logo small{display:block;font-size:11px;letter-spacing:4px;color:var(--dim);font-weight:400}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:15px}
+  .stat b{color:var(--gold)}
+  .spacer{flex:1}
+  .btn{background:linear-gradient(180deg,#8a4b21,#6d3815);color:#ffe9c4;border:1px solid #c47b3a;border-radius:10px;
+    padding:9px 18px;font-size:16px;box-shadow:0 3px 0 #3c2008;transition:transform .08s,filter .15s}
+  .btn:hover{filter:brightness(1.15)} .btn:active{transform:translateY(2px);box-shadow:0 1px 0 #3c2008}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.ghost{background:var(--panel);border-color:var(--line);color:var(--dim);box-shadow:none}
+  .btn.big{font-size:21px;padding:14px 34px;border-radius:14px}
+  h1.title{font-size:64px;letter-spacing:6px;margin:46px 0 4px;text-align:center;color:var(--gold);
+    text-shadow:0 0 34px rgba(255,122,60,.55),0 4px 0 #4a2a0e}
+  .subtitle{text-align:center;color:var(--dim);font-size:19px;font-style:italic;margin:0 0 26px}
+  .panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;
+    padding:20px 24px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .howto{max-width:760px;margin:0 auto 26px;line-height:1.55;font-size:16.5px}
+  .howto li{margin:5px 0}
+  .center{text-align:center}
+  .embers{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+  .ember{position:absolute;bottom:-10px;border-radius:50%;background:radial-gradient(circle,#ffd27a,#ff7a3c 70%,transparent);
+    opacity:.7;animation:rise linear infinite}
+  @keyframes rise{to{transform:translateY(-108vh) translateX(40px);opacity:0}}
+  #app{position:relative;z-index:1}
+  /* map */
+  .mapwrap{position:relative;margin:10px auto;max-width:860px}
+  .floorrow{display:flex;justify-content:center;gap:70px;margin:0 0 34px;position:relative}
+  .node{width:74px;height:74px;border-radius:50%;border:2px solid var(--line);background:radial-gradient(circle at 35% 30%,#4a3625,#241a12);
+    color:var(--ink);font-size:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;z-index:2}
+  .node small{font-size:10.5px;letter-spacing:1px;color:var(--dim)}
+  .node.avail{border-color:var(--gold);box-shadow:0 0 18px rgba(232,179,75,.65);animation:pulse 1.4s infinite}
+  .node.avail:hover{transform:scale(1.1)}
+  .node.done{opacity:.42} .node.locked{opacity:.75;cursor:default}
+  .node.boss{width:96px;height:96px;font-size:44px;border-color:var(--blood)}
+  @keyframes pulse{50%{box-shadow:0 0 30px rgba(232,179,75,.95)}}
+  .floorlabel{text-align:center;color:var(--dim);letter-spacing:3px;font-size:12px;margin:2px 0 8px}
+  /* combat */
+  .arena{display:flex;gap:18px;align-items:stretch;margin-top:14px}
+  .hero{width:210px;flex:none;text-align:center}
+  .hero .face{font-size:76px;line-height:1.15;filter:drop-shadow(0 8px 14px rgba(0,0,0,.6))}
+  .enemies{flex:1;display:flex;gap:16px;justify-content:center;align-items:stretch;flex-wrap:wrap}
+  .enemy{width:215px;text-align:center;position:relative;transition:transform .15s}
+  .enemy.targetable{outline:3px solid var(--ember);outline-offset:3px;cursor:pointer}
+  .enemy.targetable:hover{transform:translateY(-4px) scale(1.03)}
+  .enemy .face{font-size:70px;line-height:1.15;filter:drop-shadow(0 8px 14px rgba(0,0,0,.6))}
+  .enemy.elite{border-color:var(--violet)} .enemy.boss{border-color:var(--blood);width:250px}
+  .enemy.boss .face{font-size:104px}
+  .ename{font-size:18px;font-weight:700;letter-spacing:.5px}
+  .intent{display:inline-block;margin:6px 0;padding:3px 12px;border-radius:999px;background:#191008;border:1px solid var(--line);font-size:15px}
+  .intent.atk{color:#ffb3ab;border-color:#7a2e2e}.intent.def{color:#a8d8ff}.intent.buff{color:#d6b3ff}.intent.debuff{color:#ffe08a}
+  .hpbar{height:18px;background:#160d08;border:1px solid var(--line);border-radius:9px;overflow:hidden;position:relative;margin:6px 0}
+  .hpfill{height:100%;background:linear-gradient(90deg,#b3271e,#e5484d);transition:width .35s}
+  .hptext{position:absolute;inset:0;font-size:13px;line-height:18px;text-align:center;color:#fff;text-shadow:0 1px 2px #000}
+  .chips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;min-height:26px}
+  .chip{background:#191008;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:13.5px}
+  .chip.block{color:#a8d8ff}.chip.poison{color:#9fe870}.chip.vuln{color:#ffb3ab}.chip.weak{color:#ffe08a}.chip.str{color:#ffc46b}
+  .shake{animation:shake .35s} @keyframes shake{20%{transform:translateX(-7px)}45%{transform:translateX(6px)}70%{transform:translateX(-4px)}}
+  .floater{position:absolute;left:50%;top:26%;transform:translateX(-50%);font-size:30px;font-weight:700;color:#ffd27a;
+    text-shadow:0 2px 4px #000;animation:floatup 1s forwards;pointer-events:none;z-index:5;white-space:nowrap}
+  .floater.bad{color:#ff8f87}.floater.good{color:#9fe870}
+  @keyframes floatup{to{transform:translate(-50%,-64px);opacity:0}}
+  .logline{text-align:center;color:var(--dim);font-style:italic;min-height:24px;margin:12px 0 2px;font-size:16px}
+  .handbar{display:flex;align-items:flex-end;gap:14px;margin-top:8px}
+  .orb{width:86px;height:86px;flex:none;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 35% 30%,#ffe2a0,#e8b34b 55%,#8a5a12);color:#3a2405;border:3px solid #6d4a0e;
+    box-shadow:0 0 24px rgba(232,179,75,.5)}
+  .orb b{font-size:30px;line-height:1}.orb small{font-size:10px;letter-spacing:2px}
+  .pile{text-align:center;color:var(--dim);font-size:14px;flex:none;width:74px}
+  .pile .n{font-size:26px;color:var(--ink)}
+  .hand{flex:1;display:flex;justify-content:center;gap:9px;flex-wrap:wrap;min-height:184px;align-items:flex-end}
+  .card{width:134px;min-height:180px;border-radius:13px;background:linear-gradient(180deg,#fdf3dc,var(--card) 60%,#e9d5ae);
+    color:var(--cardink);border:2px solid #8a6d3f;padding:9px 10px;text-align:left;position:relative;
+    box-shadow:0 8px 18px rgba(0,0,0,.5);transition:transform .13s,box-shadow .13s;display:flex;flex-direction:column}
+  .card:hover{transform:translateY(-14px) scale(1.045);box-shadow:0 16px 28px rgba(0,0,0,.6);z-index:3}
+  .card.selected{outline:3px solid var(--ember);transform:translateY(-16px) scale(1.05)}
+  .card.unplayable{filter:grayscale(.75) brightness(.72)}
+  .card .cost{position:absolute;top:-9px;left:-9px;width:34px;height:34px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#ffe2a0,#e8b34b 60%,#8a5a12);border:2px solid #6d4a0e;
+    display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#3a2405}
+  .card .cname{font-weight:700;font-size:16.5px;text-align:center;margin:2px 0 2px 14px;line-height:1.15}
+  .card .art{font-size:38px;text-align:center;line-height:1.25;background:radial-gradient(circle,#3a2a1a,#1d130b);
+    border-radius:9px;margin:4px 0;padding:5px 0}
+  .card .ctype{text-align:center;font-size:11px;letter-spacing:2px;color:#7a5c2e;text-transform:uppercase}
+  .card .ctext{font-size:14px;line-height:1.32;text-align:center;margin-top:5px;flex:1}
+  .card.rare{border-color:#c9962e;box-shadow:0 8px 18px rgba(0,0,0,.5),0 0 14px rgba(232,179,75,.55)}
+  .card.uncommon{border-color:#5f8f6a}
+  .card .key{position:absolute;bottom:5px;right:8px;font-size:11px;color:#9a7c4c}
+  .choices{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin:20px 0}
+  .choice{max-width:300px;text-align:center}
+  .choice .big-ico{font-size:56px}
+  .overlay{position:fixed;inset:0;background:rgba(8,5,3,.82);z-index:20;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 14px}
+  .overlay .panel{max-width:980px;width:100%}
+  .deckgrid{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+  .deckgrid .card:hover{transform:none}
+  .relics{display:flex;gap:8px;flex-wrap:wrap}
+  .relic{background:#191008;border:1px solid var(--gold);border-radius:999px;padding:3px 12px;font-size:14px;color:#ffe2a0}
+  .banner{font-size:54px;text-align:center;letter-spacing:4px;margin:40px 0 8px}
+  .banner.win{color:var(--gold);text-shadow:0 0 30px rgba(232,179,75,.6)}
+  .banner.lose{color:var(--blood);text-shadow:0 0 30px rgba(229,72,77,.5)}
+  .hint{color:var(--dim);text-align:center;font-size:14.5px}
+  #status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  @media(max-width:760px){h1.title{font-size:40px}.hero{width:140px}.hero .face{font-size:60px}.enemy{width:160px}.card{width:118px;min-height:168px}}
+</style>
+</head>
+<body>
+<div class="embers" id="embers" aria-hidden="true"></div>
+<div id="app"></div>
+<p id="status" role="status" aria-live="polite"></p>
+<script>
+'use strict';
+/* ================= Ashfall Spire: a roguelike deckbuilder =================
+   Climb 15 floors of a burning spire. Branching map, turn-based card
+   combat with enemy intents, statuses (Poison / Vulnerable / Weak /
+   Strength), relics, shops, events, rest sites and a boss. Seeded RNG:
+   ?seed=N replays the same spire. ?shot=start|play|end stages scenes. */
+
+// ---------- seeded RNG (mulberry32) ----------
+const params = new URLSearchParams(location.search);
+let seed = parseInt(params.get('seed') || '', 10);
+if (!Number.isFinite(seed)) seed = (Math.random() * 1e9) | 0;
+let rngState = seed | 0;
+function rnd(){ rngState = (rngState + 0x6d2b79f5) | 0;
+  let t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+const ri = (a,b)=> a + Math.floor(rnd()*(b-a+1));
+const pick = arr => arr[Math.floor(rnd()*arr.length)];
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(rnd()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+// ---------- sound (tiny WebAudio blips, created on first input) ----------
+let audioCtx=null, muted=false;
+function beep(freq,dur,type,vol){ if(muted) return;
+  try{ audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type||'triangle'; o.frequency.value=freq;
+    g.gain.setValueAtTime(vol||0.06, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+(dur||0.12));
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+(dur||0.12));
+  }catch(e){} }
+const sfx = { play:()=>beep(520,.09), hit:()=>beep(150,.14,'sawtooth',.05), block:()=>beep(300,.1,'square',.04),
+  hurt:()=>beep(110,.2,'sawtooth',.07), gold:()=>{beep(880,.08);setTimeout(()=>beep(1320,.12),70)},
+  win:()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.22),i*130)),
+  lose:()=>[392,330,262,196].forEach((f,i)=>setTimeout(()=>beep(f,.26),i*160)) };
+
+// ---------- card library ----------
+// fx keys: dmg,hits,block,draw,energy,poison,vuln,weak,str,heal,aoe,exhaust,selfDmg,blockPerCard
+const CARDS = {
+  strike:   {name:'Strike',      cost:1,type:'Attack',rarity:'starter',art:'🗡️',fx:{dmg:6}, up:{dmg:9}},
+  defend:   {name:'Defend',      cost:1,type:'Skill', rarity:'starter',art:'🛡️',fx:{block:5}, up:{block:8}},
+  bash:     {name:'Bash',        cost:2,type:'Attack',rarity:'starter',art:'🔨',fx:{dmg:8,vuln:2}, up:{dmg:10,vuln:3}},
+  cleave:   {name:'Cleave',      cost:1,type:'Attack',rarity:'common', art:'🪓',fx:{dmg:7,aoe:1}, up:{dmg:10,aoe:1}},
+  twin:     {name:'Twin Fang',   cost:1,type:'Attack',rarity:'common', art:'🐍',fx:{dmg:4,hits:2}, up:{dmg:5,hits:2}},
+  venom:    {name:'Venom Dart',  cost:1,type:'Attack',rarity:'common', art:'🎯',fx:{dmg:3,poison:3}, up:{dmg:4,poison:5}},
+  shrug:    {name:'Shrug It Off',cost:1,type:'Skill', rarity:'common', art:'🧥',fx:{block:8,draw:1}, up:{block:11,draw:1}},
+  pommel:   {name:'Pommel Strike',cost:1,type:'Attack',rarity:'common',art:'⚔️',fx:{dmg:7,draw:1}, up:{dmg:9,draw:2}},
+  trip:     {name:'Trip',        cost:0,type:'Skill', rarity:'common', art:'🦶',fx:{weak:2,vuln:1}, up:{weak:3,vuln:2}},
+  ironwave: {name:'Iron Wave',   cost:1,type:'Attack',rarity:'common', art:'🌊',fx:{dmg:5,block:5}, up:{dmg:7,block:7}},
+  poisoncloud:{name:'Poison Cloud',cost:2,type:'Skill',rarity:'uncommon',art:'☁️',fx:{poison:5,aoe:1}, up:{poison:7,aoe:1}},
+  uppercut: {name:'Uppercut',    cost:2,type:'Attack',rarity:'uncommon',art:'🥊',fx:{dmg:12,weak:1,vuln:1}, up:{dmg:14,weak:2,vuln:2}},
+  inflame:  {name:'Inflame',     cost:1,type:'Power', rarity:'uncommon',art:'🔥',fx:{str:2}, up:{str:3}},
+  battletrance:{name:'Battle Trance',cost:0,type:'Skill',rarity:'uncommon',art:'🌀',fx:{draw:3,exhaust:1}, up:{draw:4,exhaust:1}},
+  bloodletting:{name:'Bloodletting',cost:0,type:'Skill',rarity:'uncommon',art:'🩸',fx:{selfDmg:3,energy:2}, up:{selfDmg:3,energy:3}},
+  heavyblade:{name:'Heavy Blade',cost:2,type:'Attack',rarity:'uncommon',art:'🏋️',fx:{dmg:14,strScale:2}, up:{dmg:16,strScale:3}},
+  flamebarrier:{name:'Flame Barrier',cost:2,type:'Skill',rarity:'uncommon',art:'🧱',fx:{block:12}, up:{block:16}},
+  whirlwind:{name:'Whirlwind',   cost:2,type:'Attack',rarity:'uncommon',art:'🌪️',fx:{dmg:6,hits:2,aoe:1}, up:{dmg:8,hits:2,aoe:1}},
+  catalyst: {name:'Catalyst',    cost:1,type:'Skill', rarity:'uncommon',art:'⚗️',fx:{doublePoison:1,exhaust:1}, up:{doublePoison:1,exhaust:0}},
+  footwork: {name:'Footwork',    cost:1,type:'Power', rarity:'uncommon',art:'👣',fx:{dex:2}, up:{dex:3}},
+  demonform:{name:'Demon Form',  cost:3,type:'Power', rarity:'rare',   art:'😈',fx:{strPerTurn:2}, up:{strPerTurn:3}},
+  bludgeon: {name:'Bludgeon',    cost:3,type:'Attack',rarity:'rare',   art:'💥',fx:{dmg:30}, up:{dmg:38}},
+  impervious:{name:'Impervious', cost:2,type:'Skill', rarity:'rare',   art:'🏰',fx:{block:28,exhaust:1}, up:{block:36,exhaust:1}},
+  offering: {name:'Offering',    cost:0,type:'Skill', rarity:'rare',   art:'🎁',fx:{selfDmg:5,energy:2,draw:3,exhaust:1}, up:{selfDmg:5,energy:2,draw:5,exhaust:1}},
+  reaper:   {name:'Reaper',      cost:2,type:'Attack',rarity:'rare',   art:'💀',fx:{dmg:5,aoe:1,healPerHit:1}, up:{dmg:7,aoe:1,healPerHit:1}},
+  adrenaline:{name:'Adrenaline', cost:0,type:'Skill', rarity:'rare',   art:'⚡',fx:{energy:1,draw:2,exhaust:1}, up:{energy:2,draw:2,exhaust:1}},
+  limitbreak:{name:'Limit Break',cost:1,type:'Skill', rarity:'rare',   art:'📈',fx:{doubleStr:1,exhaust:1}, up:{doubleStr:1,exhaust:0}},
+  secondwind:{name:'Second Wind',cost:1,type:'Skill', rarity:'uncommon',art:'🍃',fx:{heal:7}, up:{heal:11}},
+};
+const REWARD_POOL = Object.keys(CARDS).filter(k=>CARDS[k].rarity!=='starter');
+function cardText(id, upgraded){
+  const c = CARDS[id], fx = upgraded && c.up ? c.up : c.fx, parts=[];
+  if(fx.dmg) parts.push(`Deal <b>${fx.dmg}</b> damage${fx.hits>1?` <b>${fx.hits}</b> times`:''}${fx.aoe?' to <b>ALL</b> enemies':''}.`);
+  if(fx.strScale) parts.push(`Strength counts <b>${fx.strScale}×</b>.`);
+  if(fx.block) parts.push(`Gain <b>${fx.block}</b> Block.`);
+  if(fx.poison) parts.push(`Apply <b>${fx.poison} Poison</b>${fx.aoe&&!fx.dmg?' to ALL enemies':''}.`);
+  if(fx.vuln) parts.push(`Apply <b>${fx.vuln} Vulnerable</b>.`);
+  if(fx.weak) parts.push(`Apply <b>${fx.weak} Weak</b>.`);
+  if(fx.str) parts.push(`Gain <b>${fx.str} Strength</b>.`);
+  if(fx.dex) parts.push(`Gain <b>${fx.dex} Dexterity</b> (Block cards give more).`);
+  if(fx.strPerTurn) parts.push(`At the start of your turn, gain <b>${fx.strPerTurn} Strength</b>.`);
+  if(fx.doublePoison) parts.push(`<b>Double</b> the target's Poison.`);
+  if(fx.doubleStr) parts.push(`<b>Double</b> your Strength.`);
+  if(fx.healPerHit) parts.push(`Heal HP equal to unblocked damage dealt.`);
+  if(fx.heal) parts.push(`Heal <b>${fx.heal}</b> HP.`);
+  if(fx.selfDmg) parts.push(`Lose <b>${fx.selfDmg}</b> HP.`);
+  if(fx.energy) parts.push(`Gain <b>${fx.energy} Energy</b>.`);
+  if(fx.draw) parts.push(`Draw <b>${fx.draw}</b> card${fx.draw>1?'s':''}.`);
+  if(fx.exhaust) parts.push(`<i>Exhaust.</i>`);
+  return parts.join(' ');
+}
+const needsTarget = id => { const fx=CARDS[id].fx; return !fx.aoe && (fx.dmg||fx.poison||fx.vuln||fx.weak||fx.doublePoison); };
+
+// ---------- enemies ----------
+const ENEMIES = [
+  {name:'Ash Imp',      face:'👺', hp:[24,30], moves:[['atk',5],['atk',6],['buff',1]]},
+  {name:'Cinder Hound', face:'🐺', hp:[28,36], moves:[['atk',6],['atk2',3],['atk',7]]},
+  {name:'Soot Golem',   face:'🗿', hp:[38,48], moves:[['atk',7],['def',10],['atk',9]]},
+  {name:'Ember Witch',  face:'🧙‍♀️', hp:[30,38], moves:[['debuff','weak'],['atk',6],['atk',8]]},
+  {name:'Charred Knight',face:'♞', hp:[42,52], moves:[['atk',8],['def',12],['atk2',5]]},
+  {name:'Magma Slug',   face:'🐌', hp:[46,58], moves:[['atk',6],['buff',2],['atk',10]]},
+  {name:'Pyre Cultist', face:'🧕', hp:[32,42], moves:[['buff',2],['atk',6],['atk',7]]},
+  {name:'Smoke Wraith', face:'👻', hp:[30,40], moves:[['debuff','vuln'],['atk2',4],['atk',7]]},
+  {name:'Lava Serpent', face:'🐍', hp:[40,50], moves:[['atk2',5],['atk',9],['def',8]]},
+];
+const ELITES = [
+  {name:'Obsidian Brute', face:'🦍', hp:[88,104], moves:[['atk',11],['atk2',6],['buff',2],['atk',13]]},
+  {name:'Flame Revenant', face:'🔥', hp:[80,96], moves:[['debuff','weak'],['atk',10],['atk2',6],['buff',2]]},
+  {name:'Ashen Warlord',  face:'👹', hp:[96,112], moves:[['atk',12],['def',15],['atk2',7],['buff',2]]},
+];
+const BOSS = {name:'The Cinder King', face:'👑', hp:[195,195],
+  moves:[['atk',13],['debuff','vuln'],['atk2',7],['buff',2],['atk',16],['def',20]]};
+
+const RELICS = [
+  {id:'heart', ico:'❤️', name:'Ember Heart', text:'+14 Max HP and heal 14.', apply:g=>{g.maxHp+=14; heal(g,14);}},
+  {id:'lantern', ico:'🏮', name:'Lantern', text:'Start each combat with +1 Energy on turn 1.', apply:()=>{}},
+  {id:'anchor', ico:'⚓', name:'Anchor', text:'Start each combat with 10 Block.', apply:()=>{}},
+  {id:'whetstone', ico:'🪨', name:'Whetstone', text:'Start each combat with 1 Strength.', apply:()=>{}},
+  {id:'bloodvial', ico:'🧪', name:'Blood Vial', text:'Heal 4 HP after every combat.', apply:()=>{}},
+  {id:'coinpurse', ico:'👛', name:'Coin Purse', text:'Gain 30% more gold.', apply:g=>{}},
+  {id:'ring', ico:'💍', name:'Ring of the Snake', text:'Draw 2 extra cards on turn 1.', apply:()=>{}},
+  {id:'feather', ico:'🪶', name:'Phoenix Feather', text:'Once per run, survive death at 25 HP.', apply:()=>{}},
+];
+const hasRelic = id => G.relics.some(r=>r.id===id);
+
+// ---------- game state ----------
+let G = null;         // run state
+let screen = 'title'; // title|map|combat|reward|rest|shop|event|relic|win|lose
+let C = null;         // combat state
+let selected = -1;    // selected hand index awaiting target
+let logMsg = '';
+let floaters = [];    // {where:'hero'|enemyIndex, text, cls}
+let shakeWho = null;
+let overlay = null;   // 'deck' | null
+let pending = {};     // reward/shop/event scratch
+
+function heal(g, n){ g.hp = Math.min(g.maxHp, g.hp + n); }
+function newRun(){
+  G = { hp:82, maxHp:82, gold:60, deck:[], relics:[], floor:0, kills:0, elites:0,
+        map:[], cur:null, featherUsed:false, startedAt:Date.now() };
+  for(let i=0;i<5;i++) G.deck.push({id:'strike',up:false});
+  for(let i=0;i<4;i++) G.deck.push({id:'defend',up:false});
+  G.deck.push({id:'bash',up:false});
+  buildMap();
+  screen='map'; C=null; selected=-1;
+  logMsg='The spire burns above you. Choose your first step.';
+}
+function buildMap(){
+  const FLOORS=15; G.map=[];
+  for(let f=1; f<=FLOORS; f++){
+    const count = f===FLOORS ? 1 : ri(2,4);
+    const row=[];
+    for(let i=0;i<count;i++){
+      let type='combat';
+      if(f===FLOORS) type='boss';
+      else if(f===1) type='combat';
+      else if(f===14) type='rest';
+      else { const r=rnd();
+        if(f>=5 && r<0.16) type='elite';
+        else if(r<0.30) type='event';
+        else if(r<0.42) type='rest';
+        else if(r<0.54) type='shop';
+        else type='combat'; }
+      row.push({floor:f, idx:i, type, done:false, next:[]});
+    }
+    G.map.push(row);
+  }
+  for(let f=0; f<FLOORS-1; f++){
+    const row=G.map[f], next=G.map[f+1];
+    row.forEach((node,i)=>{
+      const frac = row.length===1?0.5:i/(row.length-1);
+      const center = Math.round(frac*(next.length-1));
+      const targets = new Set([center]);
+      if(rnd()<0.55 && center+1<next.length) targets.add(center+1);
+      if(rnd()<0.35 && center-1>=0) targets.add(center-1);
+      node.next=[...targets];
+    });
+    // guarantee every next node is reachable
+    next.forEach((n,j)=>{ if(!row.some(node=>node.next.includes(j))){
+      let best=0,bd=1e9; row.forEach((node,i)=>{const d=Math.abs(i/(Math.max(1,row.length-1))-j/(Math.max(1,next.length-1))); if(d<bd){bd=d;best=i;}});
+      row[best].next.push(j); }});
+  }
+}
+function availableNodes(){
+  if(!G.cur) return G.map[0];
+  if(G.cur.floor>=15) return [];
+  return G.cur.next.map(j=>G.map[G.cur.floor][j]);
+}
+
+// ---------- combat ----------
+function spawnEnemy(tpl, floor, kind){
+  const scale = 1 + (floor-1)*0.028;
+  const hp = Math.round(ri(tpl.hp[0],tpl.hp[1]) * (kind==='boss'?1:scale));
+  return { name:tpl.name, face:tpl.face, kind, hp, maxHp:hp, block:0, str:0,
+           poison:0, vuln:0, weak:0, moves:tpl.moves, moveIdx:ri(0,tpl.moves.length-1), intent:null };
+}
+function startCombat(kind){
+  const floor = G.cur.floor;
+  let foes=[];
+  if(kind==='boss') foes=[spawnEnemy(BOSS,floor,'boss')];
+  else if(kind==='elite') foes=[spawnEnemy(pick(ELITES),floor,'elite')];
+  else { const n = floor<=2?1:(rnd()<0.35?2:1);
+    for(let i=0;i<n;i++) foes.push(spawnEnemy(pick(ENEMIES),floor,'normal')); }
+  C = { kind, foes, turn:0, energy:3, block: hasRelic('anchor')?10:0, str: hasRelic('whetstone')?1:0,
+        dex:0, vuln:0, weak:0, strPerTurn:0,
+        drawPile: shuffle(G.deck.map(c=>({...c}))), hand:[], discard:[], exhaustPile:[], over:false };
+  foes.forEach(rollIntent);
+  screen='combat'; selected=-1;
+  logMsg = kind==='boss' ? 'The Cinder King rises from his throne of ash!' :
+           kind==='elite' ? 'An elite horror blocks the stair!' : 'Enemies approach through the smoke!';
+  startPlayerTurn(true);
+}
+function rollIntent(e){
+  const m = e.moves[e.moveIdx % e.moves.length]; e.moveIdx++;
+  e.intent = {kind:m[0], val:m[1]};
+}
+function intentText(e){
+  const i=e.intent, floor=G.cur?G.cur.floor:1, bonus=Math.floor((floor-1)/4);
+  if(i.kind==='atk') return {cls:'atk', txt:`⚔️ ${Math.max(0,i.val+bonus+e.str)}`};
+  if(i.kind==='atk2') return {cls:'atk', txt:`⚔️ ${Math.max(0,i.val+bonus+e.str)}×2`};
+  if(i.kind==='def') return {cls:'def', txt:`🛡️ Block ${i.val}`};
+  if(i.kind==='buff') return {cls:'buff', txt:`⬆️ Strength +${i.val}`};
+  return {cls:'debuff', txt: i.val==='weak' ? '⬇️ Weak' : '⬇️ Vulnerable'};
+}
+function drawCards(n){
+  for(let i=0;i<n;i++){
+    if(C.hand.length>=10) return;
+    if(!C.drawPile.length){ if(!C.discard.length) return; C.drawPile=shuffle(C.discard); C.discard=[]; }
+    C.hand.push(C.drawPile.pop());
+  }
+}
+function startPlayerTurn(first){
+  C.turn++;
+  C.block = first ? C.block : 0;
+  C.energy = 3 + (first && hasRelic('lantern') ? 1 : 0);
+  if(C.strPerTurn) C.str += C.strPerTurn;
+  drawCards(5 + (first && hasRelic('ring') ? 2 : 0));
+  selected=-1;
+}
+function damageEnemy(e, raw, idx){
+  let dmg = raw;
+  if(e.vuln>0) dmg = Math.floor(dmg*1.5);
+  const blocked = Math.min(e.block, dmg); e.block-=blocked; dmg-=blocked;
+  e.hp -= dmg;
+  floaters.push({where:idx, text: blocked&&!dmg?`🛡️ blocked`:`-${dmg}`, cls:''});
+  if(dmg>0){ shakeWho=idx; sfx.hit(); } else sfx.block();
+  return dmg;
+}
+function damagePlayer(raw){
+  let dmg = raw;
+  if(C.vuln>0) dmg = Math.floor(dmg*1.5);
+  const blocked = Math.min(C.block, dmg); C.block-=blocked; dmg-=blocked;
+  G.hp -= dmg;
+  floaters.push({where:'hero', text: blocked&&!dmg?'🛡️ blocked':`-${dmg}`, cls:'bad'});
+  if(dmg>0){ shakeWho='hero'; sfx.hurt(); }
+  checkDeath();
+}
+function checkDeath(){
+  if(G.hp>0) return false;
+  if(hasRelic('feather') && !G.featherUsed){ G.featherUsed=true; G.hp=25;
+    logMsg='The Phoenix Feather burns — you rise again at 25 HP!'; return false; }
+  G.hp=0; screen='lose'; sfx.lose(); return true;
+}
+function playCard(handIdx, targetIdx){
+  if(!C || C.over) return;
+  const card = C.hand[handIdx]; if(!card) return;
+  const def = CARDS[card.id], fx = card.up && def.up ? def.up : def.fx;
+  if(def.cost > C.energy){ logMsg='Not enough Energy!'; render(); return; }
+  if(needsTarget(card.id) && (targetIdx==null || !C.foes[targetIdx] || C.foes[targetIdx].hp<=0)){
+    selected = handIdx; logMsg=`Choose a target for ${def.name} (or click the card again to cancel).`; render(); return; }
+  C.energy -= def.cost;
+  C.hand.splice(handIdx,1); selected=-1;
+  sfx.play();
+  const targets = fx.aoe ? C.foes.map((e,i)=>i).filter(i=>C.foes[i].hp>0)
+                         : (targetIdx!=null ? [targetIdx] : []);
+  let healedFromReaper=0;
+  if(fx.dmg){ const hits=fx.hits||1;
+    for(const ti of targets){ const e=C.foes[ti];
+      for(let h=0;h<hits && e.hp>0;h++){
+        const base = fx.dmg + C.str*(fx.strScale||1);
+        const dealt = damageEnemy(e, Math.max(0, C.weak>0?Math.floor(base*0.75):base), ti);
+        if(fx.healPerHit) healedFromReaper+=dealt;
+      } } }
+  for(const ti of targets){ const e=C.foes[ti]; if(e.hp<=0) continue;
+    if(fx.poison) e.poison+=fx.poison;
+    if(fx.vuln) e.vuln+=fx.vuln;
+    if(fx.weak) e.weak+=fx.weak;
+    if(fx.doublePoison) e.poison*=2;
+  }
+  if(fx.block){ const b=fx.block+C.dex; C.block+=b; floaters.push({where:'hero',text:`🛡️ +${b}`,cls:'good'}); }
+  if(fx.str) C.str+=fx.str;
+  if(fx.dex) C.dex+=fx.dex;
+  if(fx.strPerTurn) C.strPerTurn+=fx.strPerTurn;
+  if(fx.doubleStr) C.str*=2;
+  if(fx.heal){ heal(G,fx.heal); floaters.push({where:'hero',text:`+${fx.heal} HP`,cls:'good'}); }
+  if(healedFromReaper) heal(G,healedFromReaper);
+  if(fx.selfDmg){ G.hp-=fx.selfDmg; floaters.push({where:'hero',text:`-${fx.selfDmg}`,cls:'bad'}); }
+  if(fx.energy) C.energy+=fx.energy;
+  if(fx.draw) drawCards(fx.draw);
+  if(fx.exhaust || def.type==='Power') C.exhaustPile.push(card); else C.discard.push(card);
+  logMsg = `You play ${def.name}${card.up?'+':''}.`;
+  if(checkDeath()){ render(); return; }
+  if(C.foes.every(e=>e.hp<=0)) return winCombat();
+  render();
+}
+function endTurn(){
+  if(!C || C.over) return;
+  selected=-1;
+  C.discard.push(...C.hand); C.hand=[];
+  // poison ticks on enemies, then they act
+  C.foes.forEach((e,i)=>{ if(e.hp>0 && e.poison>0){ e.hp-=e.poison;
+    floaters.push({where:i,text:`☠️ -${e.poison}`,cls:'good'}); e.poison--; } });
+  if(C.foes.every(e=>e.hp<=0)) return winCombat();
+  const floor=G.cur.floor, bonus=Math.floor((floor-1)/4);
+  for(let i=0;i<C.foes.length;i++){ const e=C.foes[i]; if(e.hp<=0) continue;
+    e.block=0;
+    const it=e.intent;
+    if(it.kind==='atk'||it.kind==='atk2'){ const hits=it.kind==='atk2'?2:1;
+      for(let h=0;h<hits;h++){ let d=it.val+bonus+e.str; if(e.weak>0) d=Math.floor(d*0.75);
+        damagePlayer(Math.max(0,d)); if(screen==='lose'){ render(); return; } }
+      logMsg=`${e.name} strikes!`;
+    } else if(it.kind==='def'){ e.block+=it.val; logMsg=`${e.name} braces behind ash and iron.`; }
+    else if(it.kind==='buff'){ e.str+=it.val; logMsg=`${e.name} grows stronger!`; }
+    else { if(it.val==='weak') C.weak+=2; else C.vuln+=2; logMsg=`${e.name} curses you (${it.val==='weak'?'Weak':'Vulnerable'})!`; }
+    if(e.vuln>0)e.vuln--; if(e.weak>0)e.weak--;
+    rollIntent(e);
+  }
+  if(C.vuln>0)C.vuln--; if(C.weak>0)C.weak--;
+  startPlayerTurn(false);
+  render();
+}
+function winCombat(){
+  C.over=true;
+  const kind=C.kind;
+  G.kills += C.foes.length; if(kind==='elite') G.elites++;
+  let gold = kind==='boss'?0: kind==='elite'?ri(35,55):ri(14,28);
+  if(hasRelic('coinpurse')) gold=Math.round(gold*1.3);
+  G.gold+=gold;
+  heal(G,2); if(hasRelic('bloodvial')) heal(G,4);
+  sfx.gold();
+  if(kind==='boss'){ screen='win'; sfx.win(); render(); return; }
+  pending = { gold, cards: rollRewardCards(kind), kind };
+  screen='reward';
+  logMsg=`Victory! +${gold} gold. Choose a card to add to your deck.`;
+  render();
+}
+function rollRewardCards(kind){
+  const out=new Set();
+  while(out.size<3){ const id=pick(REWARD_POOL); const r=CARDS[id].rarity;
+    const roll=rnd();
+    if(r==='rare' && roll>(kind==='elite'?0.35:0.12)) continue;
+    if(r==='uncommon' && roll>0.75) continue;
+    out.add(id); }
+  return [...out];
+}
+function finishNode(){
+  if(G.cur) G.cur.done=true;
+  C=null; screen='map';
+  logMsg = G.cur && G.cur.floor>=15 ? '' : 'The way upward opens. Choose your next step.';
+  render();
+}
+function enterNode(node){
+  if(!availableNodes().includes(node)) return;
+  G.cur=node; G.floor=node.floor; selected=-1; floaters=[];
+  if(node.type==='combat') startCombat('normal');
+  else if(node.type==='elite') startCombat('elite');
+  else if(node.type==='boss') startCombat('boss');
+  else if(node.type==='rest'){ screen='rest'; logMsg='A quiet landing. The fire here is almost friendly.'; }
+  else if(node.type==='shop'){ pending={cards:rollRewardCards('normal').map(id=>({id,price:priceOf(id),sold:false})),
+      removePrice:75, removed:false}; screen='shop'; logMsg='A soot-covered merchant grins. "Cards? Removal? All fairly priced."'; }
+  else if(node.type==='event'){ pending={event:pick(EVENTS), resolved:null}; screen='event'; }
+  render();
+}
+const priceOf = id => CARDS[id].rarity==='rare'?ri(140,175):CARDS[id].rarity==='uncommon'?ri(70,95):ri(45,65);
+
+// ---------- events ----------
+const EVENTS = [
+  {ico:'🗿', title:'The Ashen Idol', text:'A cracked idol hums with stored heat. Touching it might mend you — or burn.',
+   choices:[{label:'Touch it (heal 12 HP, 50%: take 6 damage)', run:g=>{ heal(g,12); if(rnd()<0.5){g.hp-=6; return 'Warmth floods you… then sears. +12 HP, -6 HP.';} return 'Warmth floods through you. +12 HP.'; }},
+            {label:'Pry out its ruby eyes (+45 gold)', run:g=>{ g.gold+=45; return 'The eyes come free. +45 gold.'; }},
+            {label:'Leave it be', run:()=>'You climb on, unburned.'}]},
+  {ico:'📚', title:'Burned Library', text:'One book survived the fire, its pages still warm. Reading it could teach you a technique.',
+   choices:[{label:'Study it (gain a random card)', run:g=>{ const id=pick(REWARD_POOL); g.deck.push({id,up:false}); return `You learn ${CARDS[id].name}! Added to your deck.`; }},
+            {label:'Sell it to a passing pilgrim (+35 gold)', run:g=>{ g.gold+=35; return '+35 gold.'; }}]},
+  {ico:'🧙', title:'The Wandering Smith', text:'A smith with a portable forge offers to improve one of your cards — for a price.',
+   choices:[{label:'Pay 40 gold: upgrade a random card', run:g=>{ if(g.gold<40) return 'You cannot afford it.'; g.gold-=40;
+              const c=pick(g.deck.filter(c=>!c.up)); if(c){c.up=true; return `${CARDS[c.id].name} upgraded!`;} return 'Nothing to upgrade.'; }},
+            {label:'Decline politely', run:()=>'The smith shrugs and vanishes into smoke.'}]},
+  {ico:'⛲', title:'Ember Fountain', text:'Liquid light pools in a basalt basin. Drinking is said to strengthen the soul.',
+   choices:[{label:'Drink deep (+6 Max HP)', run:g=>{ g.maxHp+=6; heal(g,6); return '+6 Max HP.'; }},
+            {label:'Fill a flask (heal 18 HP)', run:g=>{ heal(g,18); return '+18 HP.'; }}]},
+  {ico:'🎲', title:'Dice with a Ghost', text:'A translucent gambler rattles bone dice. "Double or nothing, climber?"',
+   choices:[{label:'Bet 30 gold (50%: win 75)', run:g=>{ if(g.gold<30) return 'You lack the stake.'; g.gold-=30;
+              if(rnd()<0.5){ g.gold+=75; return 'You win! +75 gold.'; } return 'The ghost cackles. -30 gold.'; }},
+            {label:'Walk away', run:()=>'Some games are not worth playing.'}]},
+];
+// ---------- rendering ----------
+const app = document.getElementById('app');
+const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function statusChips(o, isHero){
+  const chips=[];
+  if(o.block>0) chips.push(`<span class="chip block">🛡️ ${o.block} Block</span>`);
+  if(o.str>0) chips.push(`<span class="chip str">💪 ${o.str} Strength</span>`);
+  if(isHero && o.dex>0) chips.push(`<span class="chip str">🤸 ${o.dex} Dexterity</span>`);
+  if(o.poison>0) chips.push(`<span class="chip poison">☠️ ${o.poison} Poison</span>`);
+  if(o.vuln>0) chips.push(`<span class="chip vuln">🎯 ${o.vuln} Vulnerable</span>`);
+  if(o.weak>0) chips.push(`<span class="chip weak">🥀 ${o.weak} Weak</span>`);
+  return chips.join('') || '<span class="chip" style="opacity:.5">—</span>';
+}
+function hpBar(hp,max){ const pct=Math.max(0,Math.round(hp/max*100));
+  return `<div class="hpbar"><div class="hpfill" style="width:${pct}%"></div><div class="hptext">${Math.max(0,hp)} / ${max} HP</div></div>`; }
+function cardHTML(card, opts={}){
+  const def=CARDS[card.id];
+  const playable = opts.playable!==false;
+  return `<button class="card ${def.rarity} ${opts.selected?'selected':''} ${playable?'':'unplayable'}"
+    ${opts.onclick?`onclick="${opts.onclick}"`:''} aria-label="${esc(def.name)}${card.up?' upgraded':''}, cost ${def.cost}">
+    <span class="cost">${def.cost}</span>
+    <span class="cname">${esc(def.name)}${card.up?'+':''}</span>
+    <span class="art">${def.art}</span>
+    <span class="ctype">${def.type} · ${def.rarity}</span>
+    <span class="ctext">${cardText(card.id, card.up)}</span>
+    ${opts.key?`<span class="key">[${opts.key}]</span>`:''}
+  </button>`;
+}
+function topbar(){
+  if(!G) return '';
+  return `<div class="topbar">
+    <div class="logo">ASHFALL SPIRE<small>A ROGUELIKE DECKBUILDER</small></div>
+    <span class="stat">❤️ <b>${Math.max(0,G.hp)}/${G.maxHp}</b></span>
+    <span class="stat">🪙 <b>${G.gold}</b> gold</span>
+    <span class="stat">🏯 Floor <b>${G.floor||'—'}/15</b></span>
+    <span class="stat">🃏 Deck <b>${G.deck.length}</b></span>
+    <span class="stat">🎲 Seed <b>${seed}</b></span>
+    <div class="spacer"></div>
+    <button class="btn ghost" onclick="toggleDeck()">View Deck</button>
+    <button class="btn ghost" onclick="toggleMute()">${muted?'🔇 Sound off':'🔊 Sound on'}</button>
+    <button class="btn ghost" onclick="confirmRestart()">New Run</button>
+  </div>
+  ${G.relics.length?`<div class="relics" style="margin-top:8px">${G.relics.map(r=>`<span class="relic" title="${esc(r.text)}">${r.ico} ${esc(r.name)}</span>`).join('')}</div>`:''}`;
+}
+function render(){
+  floaters = floaters; // rendered once, cleared after paint below
+  let html='';
+  if(screen==='title'){
+    html = `<h1 class="title">ASHFALL SPIRE</h1>
+    <p class="subtitle">Climb the burning spire. Build your deck. Slay the Cinder King.</p>
+    <div class="panel howto">
+      <b style="color:var(--gold)">How to play</b>
+      <ul>
+        <li>🗺️ <b>Choose your path</b> up 15 floors: battles ⚔️, elites 👹 (win relics!), rest sites 🔥, shops 🛒 and strange events ❓. The <b>Cinder King</b> 👑 waits at the top.</li>
+        <li>🃏 Each turn you draw <b>5 cards</b> and get <b>3 Energy</b>. Click a card to play it; attack cards then ask you to click a target. Keys <b>1–9</b> select cards, <b>Space</b> ends your turn.</li>
+        <li>👀 Enemies show their <b>intent</b> — plan around the big hits. <b>Block</b> absorbs damage and fades each turn.</li>
+        <li>☠️ <b>Poison</b> ticks down each turn, <b>Vulnerable</b> foes take +50% damage, <b>Weak</b> foes deal −25%, <b>Strength</b> adds damage to every hit.</li>
+        <li>🏆 After each victory, <b>add 1 of 3 cards</b> to your deck (or skip). Rest to heal or upgrade a card; spend gold at shops.</li>
+        <li>💀 Death is permanent — but every run (seed <b>${seed}</b>) reshuffles the spire. Good luck, climber.</li>
+      </ul>
+    </div>
+    <p class="center"><button class="btn big" onclick="startRun()">🔥 Begin the Climb</button></p>
+    <p class="hint">A complete roguelike deckbuilder in one file — no downloads, works offline.</p>`;
+  }
+  else if(screen==='map'){
+    const avail = availableNodes();
+    let rows='';
+    for(let f=15; f>=1; f--){
+      const row=G.map[f-1];
+      rows += `<div class="floorlabel">${f===15?'👑 THE THRONE':('FLOOR '+f)}</div><div class="floorrow">` +
+        row.map(node=>{
+          const isAvail = avail.includes(node);
+          const icons={combat:'⚔️',elite:'👹',rest:'🔥',shop:'🛒',event:'❓',boss:'👑'};
+          const labels={combat:'Battle',elite:'Elite',rest:'Rest',shop:'Shop',event:'Event',boss:'BOSS'};
+          return `<button class="node ${node.type} ${isAvail?'avail':node.done?'done':'locked'}"
+            ${isAvail?`onclick="enterNode(G.map[${f-1}][${node.idx}])"`:''}
+            aria-label="Floor ${f} ${labels[node.type]}${isAvail?', available':''}">
+            ${node.done?'✔️':icons[node.type]}<small>${labels[node.type]}</small></button>`;
+        }).join('') + `</div>`;
+    }
+    html = topbar() + `<p class="logline">${esc(logMsg)}</p>
+      <p class="hint">Glowing nodes are reachable — click one to climb. ⚔️ battle · 👹 elite (relic!) · 🔥 rest · 🛒 shop · ❓ event · 👑 boss</p>
+      <div class="mapwrap">${rows}</div>`;
+  }
+  else if(screen==='combat'){
+    const foes = C.foes.map((e,i)=>{
+      if(e.hp<=0) return `<div class="enemy panel" style="opacity:.35"><div class="face">💨</div><div class="ename">${esc(e.name)}</div><p>Defeated</p></div>`;
+      const it=intentText(e);
+      const targetable = selected>=0;
+      return `<div class="enemy panel ${e.kind} ${targetable?'targetable':''} ${shakeWho===i?'shake':''}"
+        ${targetable?`onclick="playCard(${selected},${i})" role="button" aria-label="Target ${esc(e.name)}"`:''}>
+        ${floaters.filter(f=>f.where===i).map(f=>`<span class="floater ${f.cls}">${f.text}</span>`).join('')}
+        <div class="ename">${esc(e.name)}${e.kind==='elite'?' ⭐':''}</div>
+        <span class="intent ${it.cls}" title="Enemy intent">${it.txt}</span>
+        <div class="face">${e.face}</div>
+        ${hpBar(e.hp,e.maxHp)}
+        <div class="chips">${statusChips(e,false)}</div>
+      </div>`;
+    }).join('');
+    const hand = C.hand.map((card,i)=> cardHTML(card,{
+      playable: CARDS[card.id].cost<=C.energy, selected: selected===i, key:i+1,
+      onclick:`clickCard(${i})`})).join('') || '<p class="hint">No cards in hand.</p>';
+    html = topbar() + `
+    <div class="arena">
+      <div class="hero panel ${shakeWho==='hero'?'shake':''}" style="position:relative">
+        ${floaters.filter(f=>f.where==='hero').map(f=>`<span class="floater ${f.cls}">${f.text}</span>`).join('')}
+        <div class="ename">The Ashwalker</div>
+        <div class="face">🧗</div>
+        ${hpBar(G.hp,G.maxHp)}
+        <div class="chips">${statusChips({block:C.block,str:C.str,dex:C.dex,vuln:C.vuln,weak:C.weak,poison:0},true)}</div>
+        <p class="hint">Turn ${C.turn}</p>
+      </div>
+      <div class="enemies">${foes}</div>
+    </div>
+    <p class="logline" aria-live="polite">${esc(logMsg)}</p>
+    <div class="handbar">
+      <div class="orb" title="Energy"><b>${C.energy}</b><small>ENERGY</small></div>
+      <div class="pile">🂠 Draw<div class="n">${C.drawPile.length}</div></div>
+      <div class="hand">${hand}</div>
+      <div class="pile">🗑️ Discard<div class="n">${C.discard.length}</div></div>
+      <button class="btn big" onclick="endTurn()">End Turn ⏭️</button>
+    </div>
+    <p class="hint">Click a card to play it${selected>=0?' — now click an enemy to target it':''}. Keys 1–9 select · Space ends turn.</p>`;
+  }
+  else if(screen==='reward'){
+    html = topbar() + `<h2 class="center" style="color:var(--gold);font-size:34px">🏆 Victory! +${pending.gold} gold</h2>
+    <p class="logline">${esc(logMsg)}</p>
+    <div class="choices">${pending.cards.map(id=>`<div class="choice">${cardHTML({id,up:false},{onclick:`takeReward('${id}')`})}</div>`).join('')}</div>
+    <p class="center"><button class="btn ghost" onclick="takeReward(null)">Skip — take no card</button></p>`;
+  }
+  else if(screen==='relic'){
+    html = topbar() + `<h2 class="center" style="color:var(--violet);font-size:34px">⭐ Elite slain! Choose a relic</h2>
+    <div class="choices">${pending.relics.map(r=>`<div class="choice panel">
+      <div class="big-ico">${r.ico}</div><h3>${esc(r.name)}</h3><p>${esc(r.text)}</p>
+      <button class="btn" onclick="takeRelic('${r.id}')">Take ${esc(r.name)}</button></div>`).join('')}</div>`;
+  }
+  else if(screen==='rest'){
+    const upgradable = G.deck.filter(c=>!c.up);
+    html = topbar() + `<h2 class="center" style="font-size:36px">🔥 Rest Site</h2>
+    <p class="logline">${esc(logMsg)}</p>
+    <div class="choices">
+      <div class="choice panel"><div class="big-ico">🛏️</div><h3>Rest</h3>
+        <p>Heal <b>${Math.round(G.maxHp*0.3)} HP</b> (30% of max).</p>
+        <button class="btn" onclick="doRest('heal')">Rest &amp; heal</button></div>
+      <div class="choice panel"><div class="big-ico">🔨</div><h3>Smith</h3>
+        <p>Upgrade a card in your deck (${upgradable.length} upgradable).</p>
+        <button class="btn" ${upgradable.length?'':'disabled'} onclick="doRest('smith')">Choose a card</button></div>
+    </div>
+    ${pending.smith?`<h3 class="center">Choose a card to upgrade</h3>
+      <div class="deckgrid">${G.deck.map((c,i)=>c.up?'':cardHTML(c,{onclick:`upgradeCard(${i})`})).join('')}</div>`:''}`;
+  }
+  else if(screen==='shop'){
+    html = topbar() + `<h2 class="center" style="font-size:36px">🛒 The Soot Merchant</h2>
+    <p class="logline">${esc(logMsg)}</p>
+    <div class="choices">${pending.cards.map((s,i)=>`<div class="choice">
+      ${cardHTML({id:s.id,up:false},{playable:!s.sold && G.gold>=s.price})}
+      <p><button class="btn" ${s.sold||G.gold<s.price?'disabled':''} onclick="buyCard(${i})">
+        ${s.sold?'Sold':`Buy for ${s.price} 🪙`}</button></p></div>`).join('')}</div>
+    <div class="choices"><div class="choice panel"><div class="big-ico">✂️</div><h3>Card Removal</h3>
+      <p>Remove a card from your deck for <b>${pending.removePrice} gold</b>.</p>
+      <button class="btn" ${pending.removed||G.gold<pending.removePrice?'disabled':''} onclick="pending.removing=true;render()">
+        ${pending.removed?'Already used':'Remove a card'}</button></div></div>
+    ${pending.removing?`<h3 class="center">Choose a card to remove</h3>
+      <div class="deckgrid">${G.deck.map((c,i)=>cardHTML(c,{onclick:`removeCard(${i})`})).join('')}</div>`:''}
+    <p class="center"><button class="btn big" onclick="finishNode()">Leave the shop ➜</button></p>`;
+  }
+  else if(screen==='event'){
+    const ev=pending.event;
+    html = topbar() + `<div class="panel howto" style="margin-top:34px">
+      <div class="center" style="font-size:64px">${ev.ico}</div>
+      <h2 class="center">${esc(ev.title)}</h2><p class="center">${esc(ev.text)}</p>
+      ${pending.resolved?`<p class="center" style="color:var(--gold);font-size:18px">${esc(pending.resolved)}</p>
+        <p class="center"><button class="btn big" onclick="finishNode()">Climb on ➜</button></p>`
+      : ev.choices.map((ch,i)=>`<p class="center"><button class="btn" onclick="doEvent(${i})">${esc(ch.label)}</button></p>`).join('')}
+    </div>`;
+  }
+  else if(screen==='win' || screen==='lose'){
+    const win = screen==='win';
+    html = topbar() + `<div class="banner ${win?'win':'lose'}">${win?'👑 THE SPIRE IS YOURS':'💀 THE ASH CLAIMS YOU'}</div>
+    <div class="panel howto center">
+      <p>${win?'The Cinder King crumbles to embers. Dawn breaks over a cooling spire — and your deck, forged card by card, carried you there.'
+              :'Your climb ends on floor '+G.floor+'. The spire keeps your ashes… and your decklist.'}</p>
+      <p>🏯 Floor reached: <b>${G.floor}/15</b> · ⚔️ Foes slain: <b>${G.kills}</b> · ⭐ Elites: <b>${G.elites}</b>
+         · 🃏 Final deck: <b>${G.deck.length} cards</b> · 🪙 Gold: <b>${G.gold}</b> · 🎲 Seed: <b>${seed}</b></p>
+      <div class="deckgrid">${G.deck.map(c=>cardHTML(c,{})).join('')}</div>
+    </div>
+    <p class="center"><button class="btn big" onclick="startRun()">🔥 New Run</button></p>`;
+  }
+  if(overlay==='deck' && G){
+    html += `<div class="overlay" onclick="if(event.target===this)toggleDeck()"><div class="panel">
+      <h2 class="center">🃏 Your Deck (${G.deck.length} cards)</h2>
+      <div class="deckgrid">${[...G.deck].sort((a,b)=>CARDS[a.id].name.localeCompare(CARDS[b.id].name)).map(c=>cardHTML(c,{})).join('')}</div>
+      <p class="center"><button class="btn" onclick="toggleDeck()">Close</button></p></div></div>`;
+  }
+  app.innerHTML = html;
+  document.getElementById('status').textContent = logMsg;
+  const shown = floaters; floaters=[]; shakeWho=null;
+  if(shown.length) setTimeout(()=>{ if(screen==='combat') render(); }, 1050);
+}
+
+// ---------- actions ----------
+function startRun(){ newRun(); render(); window.scrollTo(0,0); }
+function clickCard(i){
+  if(selected===i){ selected=-1; logMsg=''; render(); return; }
+  const card=C.hand[i];
+  if(CARDS[card.id].cost>C.energy){ logMsg='Not enough Energy for that card!'; render(); return; }
+  playCard(i, null);
+}
+function takeReward(id){
+  if(id){ G.deck.push({id,up:false}); logMsg=`${CARDS[id].name} added to your deck.`; sfx.gold(); }
+  if(pending.kind==='elite'){
+    const avail = RELICS.filter(r=>!hasRelic(r.id));
+    if(avail.length){ pending={relics:shuffle([...avail]).slice(0,3)}; screen='relic'; render(); return; }
+  }
+  finishNode();
+}
+function takeRelic(id){
+  const r=RELICS.find(r=>r.id===id); G.relics.push(r); r.apply(G);
+  logMsg=`Relic gained: ${r.ico} ${r.name} — ${r.text}`; sfx.win();
+  finishNode();
+}
+function doRest(what){
+  if(what==='heal'){ const n=Math.round(G.maxHp*0.3); heal(G,n); logMsg=`You rest by the fire. +${n} HP.`; finishNode(); }
+  else { pending.smith=true; render(); }
+}
+function upgradeCard(i){ G.deck[i].up=true; logMsg=`${CARDS[G.deck[i].id].name} upgraded to ${CARDS[G.deck[i].id].name}+!`; pending={}; finishNode(); }
+function buyCard(i){ const s=pending.cards[i];
+  if(s.sold||G.gold<s.price) return; G.gold-=s.price; s.sold=true;
+  G.deck.push({id:s.id,up:false}); logMsg=`Bought ${CARDS[s.id].name} for ${s.price} gold.`; sfx.gold(); render(); }
+function removeCard(i){ if(G.gold<pending.removePrice) return;
+  G.gold-=pending.removePrice; const [gone]=G.deck.splice(i,1);
+  pending.removed=true; pending.removing=false;
+  logMsg=`${CARDS[gone.id].name} removed from your deck.`; render(); }
+function doEvent(i){ pending.resolved = pending.event.choices[i].run(G);
+  if(checkDeath()){ render(); return; } sfx.gold(); render(); }
+function toggleDeck(){ overlay = overlay==='deck'?null:'deck'; render(); }
+function toggleMute(){ muted=!muted; render(); }
+function confirmRestart(){ if(confirm('Abandon this run and start a new climb?')) startRun(); }
+document.addEventListener('keydown', e=>{
+  if(screen!=='combat' || !C) return;
+  if(e.code==='Space'){ e.preventDefault(); endTurn(); }
+  const n=parseInt(e.key,10);
+  if(n>=1 && n<=C.hand.length) clickCard(n-1);
+  if(e.key==='Escape'){ selected=-1; render(); }
+});
+
+// ---------- ambient embers ----------
+(function(){ const wrap=document.getElementById('embers');
+  for(let i=0;i<26;i++){ const s=document.createElement('span'); s.className='ember';
+    const size=2+Math.random()*5; s.style.width=s.style.height=size+'px';
+    s.style.left=(Math.random()*100)+'vw';
+    s.style.animationDuration=(7+Math.random()*9)+'s';
+    s.style.animationDelay=(-Math.random()*12)+'s';
+    wrap.appendChild(s); } })();
+
+// ---------- screenshot staging (?shot=start|play|end) ----------
+const shot = params.get('shot');
+if(shot==='play'){
+  newRun();
+  G.floor=6; G.cur=G.map[5][0]; G.cur.type='combat'; G.hp=58; G.gold=132;
+  G.deck.push({id:'cleave',up:true},{id:'inflame',up:false},{id:'venom',up:false},{id:'shrug',up:false});
+  G.relics.push(RELICS[1], RELICS[3]);
+  startCombat('normal');
+  C.foes=[spawnEnemy(ENEMIES[4],6,'normal'), spawnEnemy(ENEMIES[3],6,'normal')];
+  C.foes.forEach(e=>{ rollIntent(e); });
+  C.foes[0].hp=Math.round(C.foes[0].maxHp*0.62); C.foes[0].poison=4; C.foes[0].vuln=2;
+  C.block=8; C.str=2;
+  C.hand=[{id:'heavyblade',up:false},{id:'defend',up:true},{id:'twin',up:false},{id:'trip',up:false},{id:'pommel',up:false}];
+  C.energy=3; logMsg='The Charred Knight raises its blade — block, or strike first?';
+  render();
+} else if(shot==='end'){
+  newRun();
+  G.floor=15; G.cur=G.map[14][0]; G.kills=23; G.elites=2; G.gold=214; G.hp=31;
+  G.deck.push({id:'bludgeon',up:true},{id:'demonform',up:false},{id:'cleave',up:true},
+              {id:'impervious',up:false},{id:'reaper',up:false},{id:'inflame',up:true});
+  G.relics.push(RELICS[0], RELICS[1], RELICS[7]);
+  screen='win'; render();
+} else {
+  screen='title'; render();
+}
+</script>
+</body>
+</html>
